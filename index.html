@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ArcGIS Web Map — IPS + Local Shapefile (Light, Minimal)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+  <!-- ArcGIS JS API -->
+  <link rel="stylesheet" href="https://js.arcgis.com/4.29/esri/themes/light/main.css" />
+  <script src="https://js.arcgis.com/4.29/"></script>
+
+  <style>
+    :root{
+      /* Neutral / surface */
+      --bg:#f6f7fb;          /* subtle warm white */
+      --panel:#ffffff;       /* cards + panel */
+      --panel-2:#fafbff;     /* slight contrast banding */
+      --border:#e6e8f0;
+      --shadow:0 1px 2px rgba(16,24,40,.05), 0 4px 12px rgba(16,24,40,.06);
+
+      /* Text */
+      --text:#0f172a;
+      --muted:#64748b;
+      --muted-2:#94a3b8;
+
+      /* Brand / interactive */
+      --accent:#2563eb;
+      --accent-600:#1e40af;
+      --accent-50:#eff6ff;
+
+      /* Radius / spacing */
+      --card-radius:12px;    /* was 16px */
+      --input-radius:8px;    /* was 12px */
+      --pad:8px;          /* was 12px */
+
+      /* Sidebar width defaults */
+      --sidebar-w:320px;  /* was 360px */
+      --sidebar-w-min:220px; /* was 280px */
+      --sidebar-w-max:480px; /* was 640px */
+
+      /* Splitter */
+      --splitter-w:6px;
+      --splitter-hit:12px; /* larger hit area without ugly visuals */
+    }
+
+    *{box-sizing:border-box}
+    html,body,#app{height:100%;margin:0;background:var(--bg);color:var(--text);
+      font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial;
+      font-size:14px; /* slightly smaller base font */
+    }
+
+    /* ===== Layout (no header) ===== */
+    .layout{
+      display:grid;
+      grid-template-columns: var(--sidebar-w) var(--splitter-w) 1fr;
+      grid-template-rows: 100%;
+      height:100%;
+    }
+    @media (max-width:1024px){
+      .layout{
+        grid-template-columns: 1fr;
+        grid-template-rows: 48% 52%;
+      }
+      #panel{border-right:none;border-bottom:1px solid var(--border)}
+      .splitter{display:none} /* no dragging on mobile; too easy to collide with map gestures */
+    }
+
+    /* ===== Panel / Map / Splitter ===== */
+    #panel{
+      background:var(--panel);
+      border-right:1px solid var(--border);
+      overflow:auto;
+      padding-top:4px; /* reduce top padding */
+      padding-bottom:4px;
+    }
+/* Map container */
+#viewDiv { 
+  position: relative;
+  -webkit-tap-highlight-color: transparent; /* remove mobile tap highlight */
+}
+
+/* Kill the default blue border when clicking the map */
+#viewDiv:focus,
+#viewDiv *:focus,
+#viewDiv:focus-visible,
+#viewDiv *:focus-visible {
+  outline: none !important;
+}
+
+/* ArcGIS internal focus ring */
+.esri-view:focus,
+.esri-view-root:focus,
+.esri-view .esri-view-surface:focus { outline: none !important; }
+.esri-view .esri-view-surface--inset-outline { box-shadow: none !important; }
+
+/* Remove mobile tap highlight */
+#viewDiv { -webkit-tap-highlight-color: transparent; }
+/* Remove mobile tap highlight */
+#viewDiv { -webkit-tap-highlight-color: transparent; }
+    .splitter{
+      position:relative;
+      background:linear-gradient(to right, transparent 0, transparent 100%);
+      cursor:col-resize;
+    }
+    .splitter::before{
+      /* Invisible larger hit target */
+      content:"";
+      position:absolute;left:calc(var(--splitter-w)/2 - var(--splitter-hit)/2);
+      top:0;width:var(--splitter-hit);height:100%;
+    }
+    .splitter::after{
+      /* Subtle visual affordance */
+      content:"";
+      position:absolute;top:50%;left:50%;
+      transform:translate(-50%,-50%);
+      width:2px;height:36px;border-radius:2px;
+      background:linear-gradient(to bottom, #e2e8f0, #cbd5e1);
+      box-shadow:inset 0 0 0 1px #ffffff88;
+    }
+
+    /* ===== Cards ===== */
+    .card{
+      background:#fff;
+      border:1px solid var(--border);
+      border-radius:var(--card-radius);
+      padding:10px 12px; /* was 16px */
+      margin:8px 8px 0 8px; /* was 12px, reduce vertical space */
+      box-shadow:var(--shadow);
+    }
+    .card + .card{margin-top:4px} /* was 8px */
+    .h{font-weight:600;font-size:14px;letter-spacing:.1px;margin-bottom:2px;} /* smaller, less bold */
+    .hint{color:var(--muted);font-size:11px;margin-top:4px}
+
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px} /* was 10px */
+    .row-1{display:grid;grid-template-columns:1fr;gap:6px;margin-top:6px}
+
+    /* ===== Inputs ===== */
+    label.lbl{font-size:11px;color:var(--muted);display:block;margin-bottom:3px}
+    input[type="text"],input[type="number"],select,textarea{
+      width:100%;
+      border:1px solid var(--border);
+      border-radius:var(--input-radius);
+      padding:6px 8px; /* was 10px 12px */
+      font-size:13px;
+      background:#fff;
+      outline:none;
+      transition:border-color .15s, box-shadow .15s, background-color .15s;
+      height:32px; /* fixed, compact */
+      min-height:32px;
+      line-height:18px;
+    }
+    select{height:32px;min-height:32px;}
+    textarea{
+      resize:vertical;
+      min-height:44px; /* was 66px */
+      font-size:13px;
+      padding:6px 8px;
+    }
+    input[type="color"]{
+      height:28px; /* was 36px */
+      padding:2px;
+      border-radius:6px;
+      border:1px solid var(--border);background:#fff;
+    }
+    input:focus,select:focus,textarea:focus{
+      border-color:var(--accent);
+      box-shadow:0 0 0 2px var(--accent-50); /* was 3px */
+    }
+
+    /* ===== Buttons ===== */
+    .actions{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+    .btn{
+      border:1px solid var(--border);
+      background:#fff;
+      padding:6px 10px; /* was 9px 12px */
+      border-radius:8px; /* was 12px */
+      cursor:pointer;
+      font-size:13px;
+      min-height:28px;
+      transition:box-shadow .15s, transform .02s, background .15s, border-color .15s;
+    }
+    .btn:active{transform:translateY(1px)}
+    .btn:hover{background:#f2f6ff;border-color:#d7def0;box-shadow:0 1px 0 rgba(15,23,42,.04)}
+    .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    .btn-primary:hover{background:var(--accent-600)}
+    .btn-ghost{background:transparent}
+
+    /* ===== Alerts ===== */
+    .error{color:#b91c1c;font-size:11px;margin-top:4px;display:none}
+    .ok{color:#065f46;font-size:11px;margin-top:4px;display:none}
+
+    /* ===== Section dividers (optional) ===== */
+    .section-title{
+      margin:10px 8px 0;
+      color:var(--muted-2);
+      font-weight:600;
+      font-size:10px;
+      letter-spacing:.08em;
+      text-transform:uppercase;
+    }
+
+    /* ===== Compatibility (hidden legacy controls) ===== */
+    .compat-hidden{position:absolute !important;left:-99999px !important;top:auto;width:1px;height:1px;overflow:hidden}
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="layout" id="layout">
+      <!-- LEFT PANEL -->
+      <aside id="panel" aria-label="Controls">
+        <!-- Layers -->
+        <div class="card">
+          <div class="h">Layers</div>
+          <div class="row-1" style="margin-top:8px;">
+            <label class="lbl">Active layer (for Style & Labels)</label>
+            <select id="layerSelect"></select>
+          </div>
+        </div>
+
+        <!-- Upload -->
+        <div class="card">
+          <div class="h">Upload Shapefile (.zip) — stays local</div>
+          <div class="hint">Parsed in-browser with <code>shp.js</code>. No data leaves your machine.</div>
+          <div class="row-1">
+            <input id="shpInput" type="file" accept=".zip" />
+            <div class="actions">
+              <button id="btnAddShp" class="btn btn-primary">Add to Map</button>
+              <button id="btnClearUploads" class="btn">Remove Uploaded Layers</button>
+            </div>
+            <div id="uploadOk" class="ok"></div>
+            <div id="uploadError" class="error"></div>
+          </div>
+        </div>
+
+        <!-- Style -->
+        <div class="card">
+          <div class="h">Style</div>
+          <div class="row">
+            <div>
+              <label class="lbl">Color</label>
+              <input id="symColor" type="color" value="#1f7ae0"/>
+            </div>
+            <div>
+              <label class="lbl">Outline / Stroke</label>
+              <input id="symOutline" type="color" value="#ffffff"/>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label class="lbl">Point size (pt)</label>
+              <input id="symSize" type="number" min="1" max="40" step="1" value="8"/>
+            </div>
+            <div>
+              <label class="lbl">Line width (px)</label>
+              <input id="lineWidth" type="number" min="1" max="12" step="1" value="2"/>
+            </div>
+          </div>
+          <div class="row-1">
+            <label class="lbl">Preset</label>
+            <select id="stylePreset">
+              <option value="auto">Auto (by geometry)</option>
+              <option value="pointSolid">Point: Solid</option>
+              <option value="pointHollow">Point: Hollow</option>
+              <option value="lineSolid">Line: Solid</option>
+              <option value="lineDashed">Line: Dashed</option>
+              <option value="polygonSolid">Polygon: Solid</option>
+              <option value="polygonHatched">Polygon: Hatch</option>
+            </select>
+          </div>
+          <div class="actions">
+            <button id="btnApplyStyle" class="btn btn-primary">Apply Style</button>
+            <button id="btnResetStyle" class="btn btn-ghost">Reset</button>
+          </div>
+        </div>
+
+        <!-- Labels -->
+        <div class="card">
+          <div class="h">Labels</div>
+          <div class="row-1">
+            <label class="lbl">Field</label>
+            <select id="labelField"></select>
+          </div>
+          <div class="row-1">
+            <label class="lbl">Arcade Expression (optional)</label>
+            <textarea id="labelArcade" placeholder="// e.g. return $feature.NAME;"></textarea>
+          </div>
+          <div class="row">
+            <div>
+              <label class="lbl">Label size (pt)</label>
+              <input id="labelSize" type="number" min="6" max="32" value="11"/>
+            </div>
+            <div>
+              <label class="lbl">Label color</label>
+              <input id="labelColor" type="color" value="#111111"/>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label class="lbl">Halo size (px)</label>
+              <input id="labelHaloSize" type="number" min="0" max="6" value="1"/>
+            </div>
+            <div>
+              <label class="lbl">Halo color</label>
+              <input id="labelHaloColor" type="color" value="#ffffff"/>
+            </div>
+          </div>
+          <div class="row-1">
+            <label class="lbl">Placement</label>
+            <select id="labelPlacement">
+              <option value="">Auto</option>
+              <option value="center-center">Point: center</option>
+              <option value="center-along">Line: along</option>
+              <option value="center-center">Polygon: center</option>
+            </select>
+          </div>
+          <div class="actions">
+            <button id="btnApplyLabel" class="btn btn-primary">Apply Labels</button>
+            <button id="btnClearLabel" class="btn btn-ghost">Clear Labels</button>
+          </div>
+        </div>
+
+        <!-- Filter -->
+        <div class="card">
+          <div class="h">Filter (SQL WHERE)</div>
+          <input id="whereInput" type="text" placeholder="e.g., STATUS = 'ACTIVE' AND DIAMETER >= 24"/>
+          <div class="actions">
+            <button id="btnApplyFilter" class="btn btn-primary">Apply Filter</button>
+            <button id="btnClearFilter" class="btn btn-ghost">Clear</button>
+          </div>
+          <div id="filterError" class="error"></div>
+        </div>
+
+        <!-- Hidden legacy hooks -->
+        <div class="compat-hidden">
+          <select id="basemapSel"><option value="streets" selected>Streets</option></select>
+          <label><input id="toggleLines" type="checkbox" checked></label>
+          <label><input id="togglePoints" type="checkbox" checked></label>
+        </div>
+      </aside>
+
+      <!-- SPLITTER -->
+      <div class="splitter" id="splitter" title="Drag to resize sidebar" aria-hidden="true"></div>
+
+      <!-- MAP -->
+      <main id="viewDiv" aria-label="Map view"></main>
+    </div>
+  </div>
+
+  <!-- Your existing modules -->
+  <script src="js/app.state.js"></script>
+  <script src="js/app.events.js"></script>
+  <script src="js/app.utils.js"></script>
+  <script src="js/map.layers.js"></script>
+  <script src="js/ui.style.js"></script>
+  <script src="js/ui.labels.js"></script>
+  <script src="js/ui.filter.js"></script>
+  <script src="js/ui.uploads.js"></script>
+  <script src="js/ui.bindings.js"></script>
+  <script src="js/map.boot.js"></script>
+
+  <!-- Sidebar resizer logic (vanilla, mouse + touch, with persistence) -->
+  <script>
+    (function(){
+      const layout = document.getElementById('layout');
+      const splitter = document.getElementById('splitter');
+
+      const MIN = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w-min')) || 280;
+      const MAX = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w-max')) || 640;
+
+      // Restore width
+      const saved = +localStorage.getItem('sidebarWidthPx');
+      if(saved && saved >= MIN && saved <= MAX){
+        document.documentElement.style.setProperty('--sidebar-w', saved + 'px');
+      }
+
+      let dragging = false;
+      let startX = 0;
+      let startW = 0;
+
+      function pxToInt(v){ return Number(String(v).replace('px','')) }
+
+      function begin(clientX){
+        dragging = true;
+        startX = clientX;
+        const grid = getComputedStyle(layout).gridTemplateColumns.split(' ');
+        startW = pxToInt(grid[0]);
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+      }
+      function move(clientX){
+        if(!dragging) return;
+        const dx = clientX - startX;
+        let next = Math.min(MAX, Math.max(MIN, startW + dx));
+        document.documentElement.style.setProperty('--sidebar-w', next + 'px');
+      }
+      function end(){
+        if(!dragging) return;
+        dragging = false;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        const cur = getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w');
+        const curPx = Math.round(pxToInt(cur));
+        localStorage.setItem('sidebarWidthPx', String(curPx));
+      }
+
+      // Mouse
+      splitter.addEventListener('mousedown', e => { e.preventDefault(); begin(e.clientX); });
+      window.addEventListener('mousemove', e => move(e.clientX));
+      window.addEventListener('mouseup', end);
+
+      // Touch
+      splitter.addEventListener('touchstart', e => { const t=e.touches[0]; begin(t.clientX); }, {passive:true});
+      window.addEventListener('touchmove', e => { const t=e.touches[0]; move(t.clientX); }, {passive:true});
+      window.addEventListener('touchend', end);
+
+      // Double-click to reset
+      splitter.addEventListener('dblclick', ()=> {
+        document.documentElement.style.setProperty('--sidebar-w', '360px');
+        localStorage.removeItem('sidebarWidthPx');
+      });
+    })();
+  </script>
+</body>
+</html>
